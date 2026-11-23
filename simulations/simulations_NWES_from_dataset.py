@@ -26,7 +26,7 @@ from helper import create_filelist, set_particles_region, displace_coordinates
 from kernels import InertialParticle2D, InertialParticle3D, deleteParticle
 from kernels import InitializeParticles2D, InitializeParticles2D_MRSM, InitializeParticles3D
 from kernels_loaded_time import MRAdvectionRK4_2D_drag_Rep_loaded_time, MRSMAdvectionRK4_2D_drag_Rep_loaded_time
-from kernels import MRSMAdvectionRK4_2D_drag_Rep_constant, MRAdvectionRK4_2D_drag_Rep_constant
+from kernels_loaded_time import MRSMAdvectionRK4_2D_drag_Rep_constant_loaded_time, MRAdvectionRK4_2D_drag_Rep_constant_loaded_time
 from kernels import displace, set_displacement, measure_vorticity, measure_fluid_velocity, measure_slip_velocity, beach_particles
 from kernels import too_close_to_edge, remove_at_bounds, measure_slip_velocity_SM
 
@@ -37,8 +37,9 @@ from kernels import too_close_to_edge, remove_at_bounds, measure_slip_velocity_S
 @click.option('--day',default=1,help='starting day')
 @click.option('--pt',default='tracer',help='particle type')
 @click.option('--d',default=300,help='initial displacment in m')
+@click.option('--ts',default=300,help='timestep in seconds')
 
-def run_experiment(pt, rep,year,month,day,d):
+def run_experiment(pt, rep,year,month,day,d,ts):
     # set directories
     Rep  = rep
     field_directory = ('/storage/shared/oceanparcels/input_data/CopernicusMarineService/'
@@ -59,20 +60,20 @@ def run_experiment(pt, rep,year,month,day,d):
     output_file_b = (output_directory + '{particle_type}/{loc}_'
                     'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
                     'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_'
-                    'B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_loaded_time.zarr')
+                    'B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_dtstep{dt:04d}s_loaded_time_deltat{delta_t:04d}s.zarr')
 
     output_file_Rep_b = (output_directory + '{particle_type}/{loc}_'
                     'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
                     'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_'
-                    '_Rep_{Rep:04d}_B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_loaded_time.zarr')
+                    '_Rep_{Rep:04d}_B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_dtstep{dt:04d}s_loaded_time_deltat{delta_t:04d}s.zarr')
 
 
     output_file_tracer_b = (output_directory + '{particle_type}/{loc}_'
                             'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
-                            'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_{land_handling}.zarr')
+                            'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_{land_handling}_dtstep{dt:04d}s_loaded_time.zarr')
     output_file_tracer_random_b = (output_directory + '{particle_type}/{loc}_'
                             'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
-                            'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_d{d:04d}_{land_handling}.zarr')
+                            'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_d{d:04d}_{land_handling}_dtstep{dt:04d}s.zarr')
 
     ### set random seed for random displacemnt (I want the same displacement everytime I displace particles randomly (not varying per month))
     np.random.seed(0)
@@ -97,16 +98,17 @@ def run_experiment(pt, rep,year,month,day,d):
                         #   datetime(2024, 4, 1, 0, 0, 0, 0)])
     # settings for temporal releaste
 
-    runtime = timedelta(hours = 4) #timedelta(days = 30)# timedelta(hours = 48)#timedelta(days = 30) # timedelta(hours = 48)#timedelta(days = 30)# timedelta(days=30)  # timedelta(hours=24) # timedelta(days=30) # timedelta(hours=24)#
+    runtime = timedelta(days = 2) #timedelta(days = 30)# timedelta(hours = 48)#timedelta(days = 30) # timedelta(hours = 48)#timedelta(days = 30)# timedelta(days=30)  # timedelta(hours=24) # timedelta(days=30) # timedelta(hours=24)#
     # total_runtime = timedelta(days=10)
     # endtime = datetime(2024, 5, 1, 0, 0, 0, 0)#starttime +timedelta(days=45)
     endtime = release_times[-1]+runtime+timedelta(days=1)#datetime(2024, 5, 1, 0, 0, 0, 0)
     # integration timestep
-    dt_timestep =timedelta(minutes=1) # timedelta(seconds=10) # timedelta(minutes=5) # timedelta(seconds=10)#timedelta(seconds=10)# timedelta(minutes=1)#timedelta(seconds=30)#timedelta(minutes=5)
+    dt_timestep =timedelta(seconds=ts) # timedelta(seconds=10) # timedelta(minutes=5) # timedelta(seconds=10)#timedelta(seconds=10)# timedelta(minutes=1)#timedelta(seconds=30)#timedelta(minutes=5)
+    print(dt_timestep)
     dt_timestep_initial = timedelta(seconds=1)
     runtime_initial = timedelta(minutes=5)
     # write timestep
-    dt_write = timedelta(minutes=1)# timedelta(minutes=15)#timedelta(hours=1)# timedelta(hours=1) #  timedelta(minutes=5)#
+    dt_write = timedelta(hours=1)# timedelta(minutes=15)#timedelta(hours=1)# timedelta(hours=1) #  timedelta(minutes=5)#
     # Buoyancy (rho_particle/rho_fluid)
     B = 0.68
     # stokes relaxation time
@@ -309,6 +311,7 @@ def run_experiment(pt, rep,year,month,day,d):
     delta_x = 0.5 * Delta_x
     delta_y = 0.5 * Delta_y
     delta_t = 0.5 * Delta_t
+    # delta_t = 30 # try 30 seconds
     print(delta_t)
     # print(f'delta_x = {delta_x}')
 
@@ -455,9 +458,9 @@ def run_experiment(pt, rep,year,month,day,d):
     elif (particle_type == 'inertial_drag_Rep'):
         kernels.append(MRAdvectionRK4_2D_drag_Rep_loaded_time)
     elif(particle_type == 'inertial_Rep_constant'):
-        kernels.append(MRAdvectionRK4_2D_drag_Rep_constant)
+        kernels.append(MRAdvectionRK4_2D_drag_Rep_constant_loaded_time)
     elif(particle_type == 'inertial_SM_Rep_constant'):
-        kernels.append(MRSMAdvectionRK4_2D_drag_Rep_constant)
+        kernels.append(MRSMAdvectionRK4_2D_drag_Rep_constant_loaded_time)
     elif (particle_type == 'inertial_SM_drag_Rep'):
         kernels.append(MRSMAdvectionRK4_2D_drag_Rep_loaded_time)
 
@@ -512,7 +515,9 @@ def run_experiment(pt, rep,year,month,day,d):
                                                     land_handling=land_handling,
                                                     coriolis = coriolis, 
                                                     save_vorticity = save_vorticity, 
-                                                    Rep = Rep)
+                                                    dt = ts,
+                                                    Rep = Rep,
+                                                    delta_t = int(delta_t))
         elif (particle_type == 'tracer_random'):
             output_file = output_file_tracer_random_b.format(particle_type=particle_type,
                                                             d = d,
@@ -525,7 +530,9 @@ def run_experiment(pt, rep,year,month,day,d):
                                                     d_e=endtime_particle.day,
                                                     land_handling=land_handling, 
                                                     coriolis = coriolis,
-                                                    save_vorticity = save_vorticity)
+                                                    dt = ts,
+                                                    save_vorticity = save_vorticity,
+                                                    delta_t = int(delta_t))
         elif(particle_type in ['inertial_SM_Rep_constant','inertial_Rep_constant']):
             output_file = output_file_Rep_b.format(particle_type=particle_type,
                                             loc=loc,
@@ -541,7 +548,9 @@ def run_experiment(pt, rep,year,month,day,d):
                                             coriolis = coriolis, 
                                             save_vorticity = save_vorticity,
                                             Rep = Rep,
-                                            gradient = gradient)
+                                            dt = ts,
+                                            gradient = gradient,
+                                            delta_t = int(delta_t))
         else:
             output_file = output_file_b.format(particle_type=particle_type,
                                             loc=loc,
@@ -557,8 +566,10 @@ def run_experiment(pt, rep,year,month,day,d):
                                             coriolis = coriolis, 
                                             save_vorticity = save_vorticity,
                                             Rep = int(Rep),
-                                            gradient = gradient )
-
+                                            dt = ts,
+                                            gradient = gradient ,
+                                            delta_t = int(delta_t))
+        print(output_file)
         pfile = ParticleFile(output_file, pset, outputdt=dt_write,
                             chunks=(nparticles, 100)) #nparticles
 
@@ -573,11 +584,11 @@ def run_experiment(pt, rep,year,month,day,d):
         pfile.add_metadata('coriolis',coriolis)
 
 
-        pset.execute(kernels_init, runtime=runtime_initial, dt=dt_timestep_initial, verbose_progress=True,output_file=pfile)
+        pset.execute(kernels_init, runtime=runtime_initial, dt=dt_timestep_initial, verbose_progress=False,output_file=pfile)
 
 
         # run simulation
-        pset.execute(kernels, runtime=runtime, dt=dt_timestep,verbose_progress=True,  output_file=pfile)
+        pset.execute(kernels, runtime=runtime, dt=dt_timestep,verbose_progress=False,  output_file=pfile)
         
 
     print('Simulation finished!')

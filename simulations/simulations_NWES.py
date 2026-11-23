@@ -37,9 +37,10 @@ from kernels import measure_coriolis_force, measure_gradient_force, measure_vort
 @click.option('--month',default=9,help='starting month')
 @click.option('--day',default=1,help='starting day')
 @click.option('--pt',default='tracer',help='particle type')
-@click.option('--ts',default='long',help='time settings')
+@click.option('--ts',default=30,help='timestep in seconds')
+@click.option('--run',default='short',help='short (2days) or long (30 days) sim')
 
-def run_experiment(pt, rep,year,month,day, ts):
+def run_experiment(pt, rep,year,month,day, ts,run):
     # set directories
     Rep  = rep
     field_directory = ('/storage/shared/oceanparcels/input_data/CopernicusMarineService/'
@@ -52,20 +53,20 @@ def run_experiment(pt, rep,year,month,day, ts):
     output_file_b = (output_directory + '{particle_type}/{loc}_'
                     'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
                     'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_'
-                    'B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_writefreq{freqmin:02d}min.zarr') 
+                    'B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_dt{ts:04d}_deltat{delta_t:04d}ss.zarr') 
 
     output_file_Rep_b = (output_directory + '{particle_type}/{loc}_'
                     'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
                     'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_'
-                    '_Rep_{Rep:04d}_B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_writefreq{freqmin:02d}min.zarr') 
+                    '_Rep_{Rep:04d}_B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_dt{ts:04d}s_deltat{delta_t:04d}s.zarr') 
 
 
     output_file_tracer_b = (output_directory + '{particle_type}/{loc}_'
                             'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
-                            'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_{land_handling}.zarr') 
+                            'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_{land_handling}_dt{ts:04d}s.zarr') 
     output_file_tracer_random_b = (output_directory + '{particle_type}/{loc}_'
                             'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
-                            'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_d{d:04d}_{land_handling}.zarr')
+                            'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_d{d:04d}_{land_handling}_dt{ts:04d}s.zarr')
 
     ### set random seed for random displacemnt (I want the same displacement everytime I displace particles randomly (not varying per month))
     np.random.seed(0)
@@ -76,31 +77,16 @@ def run_experiment(pt, rep,year,month,day, ts):
     particle_type = pt 
     starttime = datetime(2023, 9, 1, 0, 0, 0, 0)
     release_times = np.array([  datetime(year, month, day, 0, 0, 0, 0) ])#,
-  
-    # settings for temporal releaste
-    time_settings = ts 
-    if(time_settings == 'short'):
-        runtime = timedelta(days = 2)
-        dt_timestep = timedelta(seconds=10) 
-        dt_write = timedelta(hours=1)
-    elif(time_settings == 'short_5minfreq'):
-        runtime = timedelta(days = 2)
-        dt_timestep = timedelta(seconds=10) 
-        dt_write = timedelta(minutes=5)
-    elif(time_settings =='long'):
+    if(run=='short'):
+       runtime = timedelta(days = 2)
+    elif(run=='long'):
         runtime = timedelta(days = 30)
-        dt_timestep = timedelta(minutes=5) 
-        dt_write = timedelta(hours=1)  
-    elif(time_settings =='long_long_timesteps'):
-        runtime = timedelta(days = 30)
-        dt_timestep = timedelta(minutes=30) 
-        dt_write = timedelta(hours=1) 
-    elif(time_settings =='long_short_timesteps'):
-        runtime = timedelta(days = 30)
-        dt_timestep = timedelta(seconds=30) 
-        dt_write = timedelta(hours=1) 
     else:
-        ValueError(f"time_settings ({time_settings}) should be short/short_5minfreq/long")
+        ValueError(f"run (runtime) ({run}) should be short or long")
+    dt_timestep = timedelta(seconds=ts)    
+    dt_write = timedelta(hours=1)     
+    # settings for temporal releaste
+   
     
     # fixed/derived time settings
     endtime = release_times[-1]+runtime+timedelta(days=1)
@@ -291,15 +277,19 @@ def run_experiment(pt, rep,year,month,day, ts):
     # grid spacing
     Delta_x = fieldset.U.grid.lon[1]-fieldset.U.grid.lon[0]
     Delta_y = fieldset.U.grid.lat[1]-fieldset.U.grid.lat[0]
-    Delta_t = dt_timestep
+    
 
     # stepsize for finite differences calculation
     delta_x = 0.5 * Delta_x
     delta_y = 0.5 * Delta_y
-    print(f'delta_x = {delta_x}')
+    delta_t = 5 #30 # s # dt_timestep.seconds # needs to be timesstep or smaller than timestep
+    if(delta_t > dt_timestep.seconds):
+        ValueError(f"delta_t > dt ({delta_t}) > {dt_timestep.seconds}!")
+    # print(f'delta_x = {delta_x}')
 
     fieldset.add_constant('delta_x', delta_x)
     fieldset.add_constant('delta_y', delta_y)
+    fieldset.add_constant('delta_t', delta_t)
 
     lon_min = fieldset.U.grid.lon[1]
     lat_min = fieldset.U.grid.lat[1]
@@ -523,7 +513,9 @@ def run_experiment(pt, rep,year,month,day, ts):
                                                     coriolis = coriolis, 
                                                     save_vorticity = save_vorticity, 
                                                     Rep = Rep,
-                                                    freqmin = freqwritemin)
+                                                    freqmin = freqwritemin,
+                                                    ts = ts,
+                                                    delta_t = delta_t)
         elif (particle_type == 'tracer_random'):
             output_file = output_file_tracer_random_b.format(particle_type=particle_type,
                                                             d = d,
@@ -537,7 +529,9 @@ def run_experiment(pt, rep,year,month,day, ts):
                                                     land_handling=land_handling, 
                                                     coriolis = coriolis,
                                                     save_vorticity = save_vorticity,
-                                                    freqmin = freqwritemin)
+                                                    freqmin = freqwritemin,
+                                                    ts = ts, 
+                                                    delta_t = delta_t)
         elif(particle_type in ['inertial_SM_Rep_constant','inertial_Rep_constant']):
             output_file = output_file_Rep_b.format(particle_type=particle_type,
                                             loc=loc,
@@ -554,7 +548,9 @@ def run_experiment(pt, rep,year,month,day, ts):
                                             save_vorticity = save_vorticity,
                                             Rep = Rep,
                                             gradient = gradient,
-                                            freqmin = freqwritemin)
+                                            freqmin = freqwritemin,
+                                            ts = ts,
+                                            delta_t = delta_t)
         else:
             output_file = output_file_b.format(particle_type=particle_type,
                                             loc=loc,
@@ -571,13 +567,16 @@ def run_experiment(pt, rep,year,month,day, ts):
                                             save_vorticity = save_vorticity,
                                             Rep = int(Rep),
                                             gradient = gradient ,
-                                            freqmin = freqwritemin)
+                                            freqmin = freqwritemin,
+                                            ts = ts,
+                                            delta_t = delta_t)
 
         pfile = ParticleFile(output_file, pset, outputdt=dt_write,
                             chunks=(nparticles, 100)) #nparticles
 
         pfile.add_metadata('dt', str(dt_timestep.total_seconds()))
         pfile.add_metadata('delta_x', str(delta_x))  
+        pfile.add_metadata('delta_t', str(delta_t))  
         pfile.add_metadata('write_dt', str(dt_write.total_seconds()))
         pfile.add_metadata('runtime', str(runtime.total_seconds()))
         pfile.add_metadata('delta_y', str(delta_y))
@@ -586,7 +585,7 @@ def run_experiment(pt, rep,year,month,day, ts):
         pfile.add_metadata('land_handling',land_handling)
         pfile.add_metadata('coriolis',coriolis)
         pfile.add_metadata('gradient',gradient)
-        pfile.add_metadata('time_settings',time_settings)
+        # pfile.add_metadata('time_settings',time_settings)
 
 
         pset.execute(kernels_init, runtime=runtime_initial, dt=dt_timestep_initial, verbose_progress=True,output_file=pfile)
