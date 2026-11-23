@@ -31,7 +31,7 @@ def InitializeParticles2D_MRSM(particle, fieldset, time):
 
     norm_deltax = 1.0 / (2.0 * fieldset.delta_x)
     norm_deltay = 1.0 / (2.0 * fieldset.delta_y)
-    norm_deltat = 1.0 / (1.0 * particle.dt)
+    norm_deltat = 1.0 / (1.0 * fieldset.delta_t)
     
     # RK4 STEP 1
     # fluid field velocity at location of particle
@@ -39,7 +39,7 @@ def InitializeParticles2D_MRSM(particle, fieldset, time):
                              particle.lat, particle.lon]
 
     # calculate time derivative of fluid field
-    (uf_tp1, vf_tp1) = fieldset.UV[time+particle.dt,
+    (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
                                    particle.depth, particle.lat, particle.lon]
     (uf_tm1, vf_tm1) = fieldset.UV[time, particle.depth,
                                    particle.lat, particle.lon]
@@ -302,7 +302,7 @@ def measure_gradient_force(particle, fieldset, time):
     Bterm = 3. / (1. + 2. * particle.B)
     norm_deltax = 1.0 / (2.0 * fieldset.delta_x)
     norm_deltay = 1.0 / (2.0 * fieldset.delta_y)
-    norm_deltat = 1.0 / (1.0 * particle.dt)
+    norm_deltat = 1.0 / (1.0 * fieldset.delta_t)
     scale_x =  fieldset.Rearth * math.cos(particle.lat * math.pi / 180.) * math.pi / 180.
     scale_y = fieldset.Rearth * math.pi / 180. 
 
@@ -313,7 +313,7 @@ def measure_gradient_force(particle, fieldset, time):
     uf1_x = uf1 * scale_x
     vf1_y = vf1 * scale_y
     # calculate time derivative of fluid field
-    (uf_tp1, vf_tp1) = fieldset.UV[time+particle.dt,
+    (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
                                    particle.depth, particle.lat, particle.lon]
     (uf_tm1, vf_tm1) = fieldset.UV[time,
                                    particle.depth, particle.lat, particle.lon]
@@ -388,7 +388,7 @@ def measure_acceleration_force(particle, fieldset, time):
     Bterm = 3. / (1. + 2. * particle.B)
     norm_deltax = 1.0 / (2.0 * fieldset.delta_x)
     norm_deltay = 1.0 / (2.0 * fieldset.delta_y)
-    norm_deltat = 1.0 / (1.0 * particle.dt)
+    norm_deltat = 1.0 / (1.0 * fieldset.delta_t)
 
 
     # read in velocity at location of particle
@@ -397,7 +397,7 @@ def measure_acceleration_force(particle, fieldset, time):
 
 
     # calculate time derivative of fluid field
-    (uf_tp1, vf_tp1) = fieldset.UV[time+particle.dt,
+    (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
                                    particle.depth, particle.lat, particle.lon]
     (uf_tm1, vf_tm1) = fieldset.UV[time,
                                    particle.depth, particle.lat, particle.lon]
@@ -468,7 +468,7 @@ def MRAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
     Bterm2 = 2 * (1 - particle.B) / (1 + 2 * particle.B) 
     norm_deltax = 1.0 / (2.0 * fieldset.delta_x)
     norm_deltay = 1.0 / (2.0 * fieldset.delta_y)
-    norm_deltat = 1.0 / (1.0 * particle.dt)
+    norm_deltat = 1.0 / (1.0 * fieldset.delta_t)
 
 
     #VELOCITY DEPENDEND DRAG STOKES TIME
@@ -506,7 +506,7 @@ def MRAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
     
 
     # calculate time derivative of fluid field
-    (uf_tp1, vf_tp1) = fieldset.UV[time+particle.dt,
+    (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
                                    particle.depth, particle.lat, particle.lon]
     (uf_tm1, vf_tm1) = fieldset.UV[time,
                                    particle.depth, particle.lat, particle.lon]
@@ -566,7 +566,7 @@ def MRAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
     (uf2, vf2) = fieldset.UV[time1, particle.depth, lat1, lon1]
 
     # calculate time derivative of fluid field
-    (uf_tp2, vf_tp2) = fieldset.UV[time + particle.dt,
+    (uf_tp2, vf_tp2) = fieldset.UV[time + fieldset.delta_t,
                                    particle.depth, lat1, lon1]
     (uf_tm2, vf_tm2) = fieldset.UV[time, particle.depth, lat1, lon1]
     dudt2 = (uf_tp2 - uf_tm2) * norm_deltat
@@ -624,7 +624,7 @@ def MRAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
     (uf3, vf3) = fieldset.UV[time2, particle.depth, lat2, lon2]
 
     # calculate time derivative of fluid field
-    (uf_tp3, vf_tp3) = fieldset.UV[time + particle.dt,
+    (uf_tp3, vf_tp3) = fieldset.UV[time + fieldset.delta_t,
                                    particle.depth, lat2, lon2]
     (uf_tm3, vf_tm3) = fieldset.UV[time,
                                    particle.depth, lat2, lon2]
@@ -683,7 +683,7 @@ def MRAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
     (uf4, vf4) = fieldset.UV[time3, particle.depth, lat3, lon3]
 
     # calculate time derivative of fluid field
-    (uf_tp4, vf_tp4) = fieldset.UV[time + particle.dt,
+    (uf_tp4, vf_tp4) = fieldset.UV[time + fieldset.delta_t,
                                    particle.depth, lat3, lon3]
     (uf_tm4, vf_tm4) = fieldset.UV[time, particle.depth, lat3, lon3]
     dudt4 = (uf_tp4 - uf_tm4) * norm_deltat
@@ -761,7 +761,7 @@ def MRAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
     Bterm2 = 2 * (1 - particle.B) / (1 + 2 * particle.B) 
     norm_deltax = 1.0 / (2.0 * fieldset.delta_x)
     norm_deltay = 1.0 / (2.0 * fieldset.delta_y)
-    norm_deltat = 1.0 / (1.0 * particle.dt)
+    norm_deltat = 1.0 / (1.0 * fieldset.delta_t)
     tau_inv = particle.C_Rep / particle.tau
 
     # RK4 STEP 1
@@ -785,7 +785,7 @@ def MRAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
     
 
     # calculate time derivative of fluid field
-    (uf_tp1, vf_tp1) = fieldset.UV[time+particle.dt,
+    (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
                                    particle.depth, particle.lat, particle.lon]
     (uf_tm1, vf_tm1) = fieldset.UV[time,
                                    particle.depth, particle.lat, particle.lon]
@@ -848,7 +848,7 @@ def MRAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
     (uf2, vf2) = fieldset.UV[time1, particle.depth, lat1, lon1]
 
     # calculate time derivative of fluid field
-    (uf_tp2, vf_tp2) = fieldset.UV[time + particle.dt,
+    (uf_tp2, vf_tp2) = fieldset.UV[time + fieldset.delta_t,
                                    particle.depth, lat1, lon1]
     (uf_tm2, vf_tm2) = fieldset.UV[time, particle.depth, lat1, lon1]
     dudt2 = (uf_tp2 - uf_tm2) * norm_deltat
@@ -909,7 +909,7 @@ def MRAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
     (uf3, vf3) = fieldset.UV[time2, particle.depth, lat2, lon2]
 
     # calculate time derivative of fluid field
-    (uf_tp3, vf_tp3) = fieldset.UV[time + particle.dt,
+    (uf_tp3, vf_tp3) = fieldset.UV[time + fieldset.delta_t,
                                    particle.depth, lat2, lon2]
     (uf_tm3, vf_tm3) = fieldset.UV[time,
                                    particle.depth, lat2, lon2]
@@ -972,7 +972,7 @@ def MRAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
     (uf4, vf4) = fieldset.UV[time3, particle.depth, lat3, lon3]
 
     # calculate time derivative of fluid field
-    (uf_tp4, vf_tp4) = fieldset.UV[time + particle.dt,
+    (uf_tp4, vf_tp4) = fieldset.UV[time + fieldset.delta_t,
                                    particle.depth, lat3, lon3]
     (uf_tm4, vf_tm4) = fieldset.UV[time, particle.depth, lat3, lon3]
     dudt4 = (uf_tp4 - uf_tm4) * norm_deltat
@@ -1077,7 +1077,7 @@ def MRSMAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
 
     norm_deltax = 1.0 / (2.0 * fieldset.delta_x)
     norm_deltay = 1.0 / (2.0 * fieldset.delta_y)
-    norm_deltat = 1.0 / (1.0 * particle.dt)
+    norm_deltat = 1.0 / (1.0 * fieldset.delta_t)
     
     # RK4 STEP 1
     # fluid field velocity at location of particle
@@ -1089,7 +1089,7 @@ def MRSMAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
         DvDt1 = 0
     else:
         # calculate time derivative of fluid field
-        (uf_tp1, vf_tp1) = fieldset.UV[time+particle.dt,
+        (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
                                     particle.depth, particle.lat, particle.lon]
         (uf_tm1, vf_tm1) = fieldset.UV[time, particle.depth,
                                     particle.lat, particle.lon]
@@ -1134,7 +1134,7 @@ def MRSMAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
         DvDt2 =0
     else:
         # calculate time derivative of fluid field
-        (uf_tp2, vf_tp2) = fieldset.UV[time+particle.dt,
+        (uf_tp2, vf_tp2) = fieldset.UV[time+fieldset.delta_t,
                                     particle.depth, lat1, lon1]
         (uf_tm2, vf_tm2) = fieldset.UV[time,
                                     particle.depth, lat1, lon1]
@@ -1179,7 +1179,7 @@ def MRSMAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
         DvDt3 = 0
     else:
         # calculate time derivative of fluid field
-        (uf_tp3, vf_tp3) = fieldset.UV[time+particle.dt,
+        (uf_tp3, vf_tp3) = fieldset.UV[time+fieldset.delta_t,
                                     particle.depth, lat2, lon2]
         (uf_tm3, vf_tm3) = fieldset.UV[time,
                                     particle.depth, lat2, lon2]
@@ -1225,7 +1225,7 @@ def MRSMAdvectionRK4_2D_drag_Rep(particle, fieldset, time):
         DvDt4 = 0 
     else:
         # calculate time derivative of fluid field
-        (uf_tp4, vf_tp4) = fieldset.UV[time + particle.dt,
+        (uf_tp4, vf_tp4) = fieldset.UV[time + fieldset.delta_t,
                                     particle.depth, lat3, lon3]
         (uf_tm4, vf_tm4) = fieldset.UV[time, particle.depth,
                                     lat3, lon3]
@@ -1310,7 +1310,7 @@ def MRSMAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
 
     norm_deltax = 1.0 / (2.0 * fieldset.delta_x)
     norm_deltay = 1.0 / (2.0 * fieldset.delta_y)
-    norm_deltat = 1.0 / (1.0 * particle.dt)
+    norm_deltat = 1.0 / (1.0 * fieldset.delta_t)
     
     # RK4 STEP 1
     # fluid field velocity at location of particle
@@ -1321,7 +1321,7 @@ def MRSMAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
         DvDt1 = 0
     else:
         # calculate time derivative of fluid field
-        (uf_tp1, vf_tp1) = fieldset.UV[time+particle.dt,
+        (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
                                     particle.depth, particle.lat, particle.lon]
         (uf_tm1, vf_tm1) = fieldset.UV[time, particle.depth,
                                     particle.lat, particle.lon]
@@ -1367,7 +1367,7 @@ def MRSMAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
         DvDt2 =0
     else:
         # calculate time derivative of fluid field
-        (uf_tp2, vf_tp2) = fieldset.UV[time+particle.dt,
+        (uf_tp2, vf_tp2) = fieldset.UV[time+fieldset.delta_t,
                                     particle.depth, lat1, lon1]
         (uf_tm2, vf_tm2) = fieldset.UV[time,
                                     particle.depth, lat1, lon1]
@@ -1413,7 +1413,7 @@ def MRSMAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
         DvDt3 =0
     else:
         # calculate time derivative of fluid field
-        (uf_tp3, vf_tp3) = fieldset.UV[time+particle.dt,
+        (uf_tp3, vf_tp3) = fieldset.UV[time+fieldset.delta_t,
                                     particle.depth, lat2, lon2]
         (uf_tm3, vf_tm3) = fieldset.UV[time,
                                     particle.depth, lat2, lon2]
@@ -1459,7 +1459,7 @@ def MRSMAdvectionRK4_2D_drag_Rep_constant(particle, fieldset, time):
         DvDt4 =0
     else:
         # calculate time derivative of fluid field
-        (uf_tp4, vf_tp4) = fieldset.UV[time + particle.dt,
+        (uf_tp4, vf_tp4) = fieldset.UV[time + fieldset.delta_t,
                                     particle.depth, lat3, lon3]
         (uf_tm4, vf_tm4) = fieldset.UV[time, particle.depth,
                                     lat3, lon3]
