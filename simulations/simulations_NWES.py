@@ -53,7 +53,7 @@ def run_experiment(pt, rep,year,month,day, ts,run):
     output_file_b = (output_directory + '{particle_type}/{loc}_'
                     'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
                     'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_'
-                    'B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_dt{ts:04d}_deltat{delta_t:04d}ss.zarr') 
+                    'B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_dt{ts:04d}s_deltat{delta_t:04d}s.zarr') 
 
     output_file_Rep_b = (output_directory + '{particle_type}/{loc}_'
                     'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
@@ -114,10 +114,10 @@ def run_experiment(pt, rep,year,month,day, ts,run):
 
     # simulation settings
 
-    save_vorticity = False
-    save_fluid_velocity = False
+    save_vorticity = False#True
+    save_fluid_velocity = True
     save_slip_velocity = True
-    save_forces = False
+    save_forces = True
     if( pt in ('inertial_drag_Rep', 'inertial_SM_drag_Rep')):
         save_slip_velocity = True
     
@@ -282,7 +282,7 @@ def run_experiment(pt, rep,year,month,day, ts,run):
     # stepsize for finite differences calculation
     delta_x = 0.5 * Delta_x
     delta_y = 0.5 * Delta_y
-    delta_t = 5 #30 # s # dt_timestep.seconds # needs to be timesstep or smaller than timestep
+    delta_t = 30 #30 # s # dt_timestep.seconds # needs to be timesstep or smaller than timestep
     if(delta_t > dt_timestep.seconds):
         ValueError(f"delta_t > dt ({delta_t}) > {dt_timestep.seconds}!")
     # print(f'delta_x = {delta_x}')
@@ -408,7 +408,7 @@ def run_experiment(pt, rep,year,month,day, ts,run):
 
 
     # setting kernels
-    if (particle_type == 'inertial_initSM'):
+    if (particle_type == 'old'):##'inertial_SM_drag_Rep'):
         kernels_init = [InitializeParticles2D_MRSM, deleteParticle]
     else:
         kernels_init = [InitializeParticles2D, deleteParticle]
@@ -460,6 +460,9 @@ def run_experiment(pt, rep,year,month,day, ts,run):
     if(land_handling == 'delete_beaching'):
         kernels.append(beach_particles)
     kernels_init= kernels_init + kernels
+    if(particle_type =='inertial_SM_drag_Rep'):
+        kernels_init =  [InitializeParticles2D, deleteParticle,MRAdvectionRK4_2D_drag_Rep,too_close_to_edge,remove_at_bounds,beach_particles]
+
     if (save_vorticity == True):
         setattr(inertialparticle, 'vorticity',
             Variable('vorticity', dtype=np.float32, to_write=True, initial=0))

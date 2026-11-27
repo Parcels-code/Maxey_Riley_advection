@@ -27,7 +27,31 @@ def InitializeParticles2D_MRSM(particle, fieldset, time):
     """Kernel for initializing the velocity of the intertial particles in 2D
     to the value of the fluid at the location of the particle.
     """
-    Bterm_tau = (2 * (1. - particle.B) / (1. + 2. * particle.B)) * particle.tau
+    (uf1, vf1) = fieldset.UV[time, particle.depth,
+                                 particle.lat, particle.lon]
+    up = particle.up
+    vp =particle.vp
+    if(up ==0):
+        up = uf1
+    if(vp ==0 ):
+        vp = vf1
+    uslip = (particle.up - uf1)* fieldset.Rearth * math.cos(particle.lat * math.pi /180) *  math.pi / 180.
+    vslip = (particle.vp - vf1)* fieldset.Rearth * math.pi / 180
+    # if(fieldset.save_slip_velocity == True):
+    #     particle.uslip = uslip
+    #     particle.vslip = vslip
+    #calculate Reynolds number
+    Rep = math.sqrt((uslip)**2 +(vslip)**2) * particle.diameter / (fieldset.nu)
+    # if(Rep > 5000):
+    #     Rep = 5000
+    #calulate correction factor
+    f_REp = 1 + Rep / (4. * (1 + math.sqrt(Rep))) + Rep / 60.
+    
+
+    # Stokes time based on correction factor
+    tau = ( (1. + 2. * particle.B) * particle.diameter**2) /(36 * fieldset.nu * f_REp)
+
+    Bterm_tau = (2 * (1. - particle.B) / (1. + 2. * particle.B)) * tau
 
     norm_deltax = 1.0 / (2.0 * fieldset.delta_x)
     norm_deltay = 1.0 / (2.0 * fieldset.delta_y)
@@ -35,42 +59,193 @@ def InitializeParticles2D_MRSM(particle, fieldset, time):
     
     # RK4 STEP 1
     # fluid field velocity at location of particle
-    (uf1, vf1) = fieldset.UV[time, particle.depth,
-                             particle.lat, particle.lon]
 
-    # calculate time derivative of fluid field
-    (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
-                                   particle.depth, particle.lat, particle.lon]
-    (uf_tm1, vf_tm1) = fieldset.UV[time, particle.depth,
-                                   particle.lat, particle.lon]
-    dudt1 = (uf_tp1 - uf_tm1) * norm_deltat
-    dvdt1 = (vf_tp1 - vf_tm1) * norm_deltat
 
-    # calculate spatial gradients fluid field
-    (u_dxm1, v_dxm1) = fieldset.UV[time, particle.depth,
-                                particle.lat, particle.lon-fieldset.delta_x]
-    (u_dxp1, v_dxp1) = fieldset.UV[time, particle.depth,
-                                particle.lat, particle.lon+fieldset.delta_x]
-    (u_dym1, v_dym1) = fieldset.UV[time, particle.depth,
-                                particle.lat-fieldset.delta_y, particle.lon]
-    (u_dyp1, v_dyp1) = fieldset.UV[time, particle.depth,
-                                particle.lat+fieldset.delta_y, particle.lon]
-    dudx1 = (u_dxp1 - u_dxm1) * norm_deltax
-    dudy1 = (u_dyp1 - u_dym1) * norm_deltay
-    dvdx1 = (v_dxp1 - v_dxm1) * norm_deltax
-    dvdy1 = (v_dyp1 - v_dym1) * norm_deltay
+    
+    if(fieldset.gradient == False):
+        DuDt1 = 0
+        DvDt1 = 0
+    else:
+        # calculate time derivative of fluid field
+        (uf_tp1, vf_tp1) = fieldset.UV[time+fieldset.delta_t,
+                                    particle.depth, particle.lat, particle.lon]
+        (uf_tm1, vf_tm1) = fieldset.UV[time, particle.depth,
+                                    particle.lat, particle.lon]
+        dudt1 = (uf_tp1 - uf_tm1) * norm_deltat
+        dvdt1 = (vf_tp1 - vf_tm1) * norm_deltat
 
-    # caluclate material derivative fluid
-    DuDt1 = dudt1 + uf1 * dudx1 + vf1 * dudy1
-    DvDt1 = dvdt1 + uf1 * dvdx1 + vf1 * dvdy1
+        # calculate spatial gradients fluid field
+        (u_dxm1, v_dxm1) = fieldset.UV[time, particle.depth,
+                                    particle.lat, particle.lon-fieldset.delta_x]
+        (u_dxp1, v_dxp1) = fieldset.UV[time, particle.depth,
+                                    particle.lat, particle.lon+fieldset.delta_x]
+        (u_dym1, v_dym1) = fieldset.UV[time, particle.depth,
+                                    particle.lat-fieldset.delta_y, particle.lon]
+        (u_dyp1, v_dyp1) = fieldset.UV[time, particle.depth,
+                                    particle.lat+fieldset.delta_y, particle.lon]
+        dudx1 = (u_dxp1 - u_dxm1) * norm_deltax
+        dudy1 = (u_dyp1 - u_dym1) * norm_deltay
+        dvdx1 = (v_dxp1 - v_dxm1) * norm_deltax
+        dvdy1 = (v_dyp1 - v_dym1) * norm_deltay
+
+        # caluclate material derivative fluid
+        DuDt1 =   (dudt1 + uf1 * dudx1 + vf1 * dudy1 ) 
+        DvDt1 =   (dvdt1 + uf1 * dvdx1 + vf1 * dvdy1 ) 
 
     # coriolis force
-    f1 = 2 * fieldset.Omega_earth * math.sin(particle.lat * math.pi / 180)
+    f1 =  2 * fieldset.Omega_earth * math.sin(particle.lat * math.pi / 180)
     ucor1 = -vf1 * f1
     vcor1 = uf1 * f1
 
-    particle.up = uf1 + Bterm_tau * (DuDt1 + ucor1)
-    particle.vp = vf1 + Bterm_tau * (DvDt1 + vcor1)
+    u1 = uf1 + Bterm_tau * (DuDt1 + ucor1)
+    v1 = vf1 + Bterm_tau * (DvDt1 + vcor1)
+    
+    # lon, lat for next step
+    lon1 = particle.lon + 0.5 * u1 * particle.dt
+    lat1 = particle.lat + 0.5 * v1 * particle.dt
+    time1 = time + 0.5 * particle.dt
+    # RK4 STEP 2
+    # fluid field velocity at location of particle
+    (uf2, vf2) = fieldset.UV[time1, particle.depth, lat1, lon1]
+    if(fieldset.gradient ==False):
+        DuDt2 = 0
+        DvDt2 =0
+    else:
+        # calculate time derivative of fluid field
+        (uf_tp2, vf_tp2) = fieldset.UV[time+fieldset.delta_t,
+                                    particle.depth, lat1, lon1]
+        (uf_tm2, vf_tm2) = fieldset.UV[time,
+                                    particle.depth, lat1, lon1]
+        dudt2 = (uf_tp2 - uf_tm2) * norm_deltat
+        dvdt2 = (vf_tp2 - vf_tm2) * norm_deltat
+
+        # calculate spatial gradients fluid field
+        (u_dxm2, v_dxm2) = fieldset.UV[time1, particle.depth,
+                                    lat1, lon1 - fieldset.delta_x]
+        (u_dxp2, v_dxp2) = fieldset.UV[time1, particle.depth,
+                                    lat1, lon1 + fieldset.delta_x]
+        (u_dym2, v_dym2) = fieldset.UV[time1, particle.depth,
+                                    lat1 - fieldset.delta_y, lon1]
+        (u_dyp2, v_dyp2) = fieldset.UV[time1, particle.depth,
+                                    lat1 + fieldset.delta_y, lon1]
+        dudx2 = (u_dxp2 - u_dxm2) * norm_deltax
+        dudy2 = (u_dyp2 - u_dym2) * norm_deltay
+        dvdx2 = (v_dxp2 - v_dxm2) * norm_deltax
+        dvdy2 = (v_dyp2 - v_dym2) * norm_deltay
+
+        # caluclate material derivative fluid
+        DuDt2 =   ( dudt2 + uf2 * dudx2 + vf2 * dudy2 ) 
+        DvDt2 =   ( dvdt2 + uf2 * dvdx2 + vf2 * dvdy2 )
+    # coriolis force
+    f2 =  2 * fieldset.Omega_earth * math.sin(lat1 * math.pi / 180)
+    ucor2 = -vf2 * f2
+    vcor2 = uf2 * f2
+
+    u2 = uf2 + Bterm_tau * (DuDt2 + ucor2)
+    v2 = vf2 + Bterm_tau * (DvDt2 + vcor2)
+
+    # lon, lat for next step
+    lon2 = particle.lon + 0.5 * u2 * particle.dt
+    lat2 = particle.lat + 0.5 * v2 * particle.dt
+    time2 = time + 0.5 * particle.dt
+
+    # RK4 STEP 3
+    # fluid field velocity at location of particle
+    (uf3, vf3) = fieldset.UV[time2, particle.depth, lat2, lon2]
+    if(fieldset.gradient == False):
+        DuDt3 = 0
+        DvDt3 = 0
+    else:
+        # calculate time derivative of fluid field
+        (uf_tp3, vf_tp3) = fieldset.UV[time+fieldset.delta_t,
+                                    particle.depth, lat2, lon2]
+        (uf_tm3, vf_tm3) = fieldset.UV[time,
+                                    particle.depth, lat2, lon2]
+        dudt3 = (uf_tp3 - uf_tm3) * norm_deltat
+        dvdt3 = (vf_tp3 - vf_tm3) * norm_deltat
+
+        # calculate spatial gradients fluid field
+        (u_dxm3, v_dxm3) = fieldset.UV[time2, particle.depth,
+                                    lat2, lon2 - fieldset.delta_x]
+        (u_dxp3, v_dxp3) = fieldset.UV[time2, particle.depth,
+                                    lat2, lon2 + fieldset.delta_x]
+        (u_dym3, v_dym3) = fieldset.UV[time2, particle.depth,
+                                    lat2 - fieldset.delta_y, lon2]
+        (u_dyp3, v_dyp3) = fieldset.UV[time2, particle.depth,
+                                    lat2 + fieldset.delta_y, lon2]
+        dudx3 = (u_dxp3 - u_dxm3) * norm_deltax
+        dudy3 = (u_dyp3 - u_dym3) * norm_deltay
+        dvdx3 = (v_dxp3 - v_dxm3) * norm_deltax
+        dvdy3 = (v_dyp3 - v_dym3) * norm_deltay
+
+        # caluclate material derivative fluid
+        DuDt3 =   (dudt3 + uf3 * dudx3 + vf3 * dudy3)
+        DvDt3 =   (dvdt3 + uf3 * dvdx3 + vf3 * dvdy3)
+
+    # coriolis force
+    f3 = 2 * fieldset.Omega_earth * math.sin(lat2 * math.pi / 180)
+    ucor3 = -vf3 * f3
+    vcor3 = uf3 * f3
+
+    u3 = uf3 + Bterm_tau * (DuDt3 + ucor3)
+    v3 = vf3 + Bterm_tau * (DvDt3 + vcor3)
+
+    # lon, lat for next step
+    lon3 = particle.lon + u3 * particle.dt
+    lat3 = particle.lat + v3 * particle.dt
+    time3 = time + particle.dt
+
+    # RK4 STEP 4
+    # fluid field velocity at location of particle
+    (uf4, vf4) = fieldset.UV[time3, particle.depth, lat3, lon3]
+    if(fieldset.gradient == False):
+        DuDt4 = 0 
+        DvDt4 = 0 
+    else:
+        # calculate time derivative of fluid field
+        (uf_tp4, vf_tp4) = fieldset.UV[time + fieldset.delta_t,
+                                    particle.depth, lat3, lon3]
+        (uf_tm4, vf_tm4) = fieldset.UV[time, particle.depth,
+                                    lat3, lon3]
+        dudt4 = (uf_tp4 - uf_tm4) * norm_deltat
+        dvdt4 = (vf_tp4 - vf_tm4) * norm_deltat
+
+        # calculate spatial gradients fluid field
+        (u_dxm4, v_dxm4) = fieldset.UV[time, particle.depth,
+                                    lat3, lon3 - fieldset.delta_x]
+        (u_dxp4, v_dxp4) = fieldset.UV[time, particle.depth,
+                                    lat3, lon3 + fieldset.delta_x]
+        (u_dym4, v_dym4) = fieldset.UV[time, particle.depth,
+                                    lat3 - fieldset.delta_y, lon3]
+        (u_dyp4, v_dyp4) = fieldset.UV[time, particle.depth,
+                                    lat3 + fieldset.delta_y, lon3]
+        dudx4 = (u_dxp4 - u_dxm4) * norm_deltax
+        dudy4 = (u_dyp4 - u_dym4) * norm_deltay
+        dvdx4 = (v_dxp4 - v_dxm4) * norm_deltax
+        dvdy4 = (v_dyp4 - v_dym4) * norm_deltay
+
+        # caluclate material derivative fluid
+        DuDt4 =( dudt4 + uf4 * dudx4 + vf4 * dudy4)
+        DvDt4 = (dvdt4 + uf4 * dvdx4 + vf4 * dvdy4)
+
+    # coriolis force
+    f4 = 2 * fieldset.Omega_earth * math.sin(lat3 * math.pi / 180)
+    ucor4 = -vf4 * f4
+    vcor4 = uf4 * f4
+
+    u4 = uf4 + Bterm_tau * (DuDt4 + ucor4)
+    v4 = vf4 + Bterm_tau * (DvDt4 + vcor4)
+
+    # RK4 INTEGRATION STEP
+
+
+
+    particle.up = (u1+ 2 * u2 + 2 * u3 + u4) / 6.0
+    particle.vp =  (v1 + 2 * v2 + 2 * v3 + v4) / 6.0
+
+
+        
+     
 
 
 def InitializeParticles2D(particle, fieldset, time):
