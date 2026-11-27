@@ -42,6 +42,8 @@ def run_experiment(pt, rep, twindow, dt_resample):
     chunck_time = 100
     coriolis = True
     gradient = True
+    dtstep = 30
+    delta_t = 30
 
 
     #general 
@@ -58,18 +60,18 @@ def run_experiment(pt, rep, twindow, dt_resample):
     omega_earth =  7.2921e-5 #[rad/sec]
 
 
-    writefreq = 60 #
+    writefreq = 60 # min
     
-
+    dtstep = 30 # s
     # import data set names and directories
     base_directory = '/storage/shared/oceanparcels/output_data/data_Meike/MR_advection/NWES/'
     basefile_Rep_constant = (base_directory + '{particle_type}/{loc}_'
                     'start{y_s:04d}_{m_s:02d}_{d_s:02d}_'
                     'end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_'
-                    '_Rep_{Rep:04d}_B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_freq{freqmin:02d}min.zarr') 
+                    '_Rep_{Rep:04d}_B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_dt{ts:04d}s_deltat{delta_t:04d}s.zarr') 
 
     basefile_Rep_drag = (base_directory + '{particle_type}/{loc}_start{y_s:04d}_{m_s:02d}_{d_s:02d}'
-                    '_end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_freq{freqmin:02d}min.zarr') 
+                    '_end{y_e:04d}_{m_e:02d}_{d_e:02d}_RK4_B{B:04d}_tau{tau:04d}_{land_handling}_cor_{coriolis}_gradient_{gradient}_dt{ts:04d}s_deltat{delta_t:04d}s.zarr') 
 
     basefiles={
             'inertial_Rep_constant':basefile_Rep_constant,
@@ -92,7 +94,9 @@ def run_experiment(pt, rep, twindow, dt_resample):
                                     gradient = gradient,
                                     particle_type = pt,
                                     Rep = Rep,
-                                    freqmin = writefreq)
+                                    freqmin = writefreq,
+                                    ts = dtstep,
+                                    delta_t = delta_t)
     ds = xr.open_dataset(file,
     engine='zarr',
     chunks={'trajectory':nparticles, 'obs':chunck_time},
@@ -330,15 +334,16 @@ def run_experiment(pt, rep, twindow, dt_resample):
                     # starttime = starttime,
                     twindow = twindow, 
                     dt_resample =dt_resample, 
-                    Nresample = n_resample),
+                    Nresample = n_resample,
+                    dtstep = dtstep),
         )
 
     twindow_int = int(twindow*10) 
     dt_resample_int=int(dt_resample*10) 
     if(pt in ('inertial_Rep_constant', 'inertial_SM_Rep_constant')):
-        output_name = f'/storage/shared/oceanparcels/output_data/data_Meike/MR_advection/NWES/{pt}/history_term_{land_handling}_Mei_Rep{Rep:04d}_twindow{twindow_int:06d}_tresample{dt_resample_int:04d}.netcdf'
+        output_name = f'/storage/shared/oceanparcels/output_data/data_Meike/MR_advection/NWES/{pt}/history_term_{land_handling}_Mei_Rep{Rep:04d}_twindow{twindow_int:06d}_tresample{dt_resample_int:04d}_dtstep{dtstep:03d}s.netcdf'
     else: 
-        output_name = f'/storage/shared/oceanparcels/output_data/data_Meike/MR_advection/NWES/{pt}/history_term_{land_handling}_Mei_twindow{twindow_int:06d}_tresample{dt_resample_int:04d}.netcdf'
+        output_name = f'/storage/shared/oceanparcels/output_data/data_Meike/MR_advection/NWES/{pt}/history_term_{land_handling}_Mei_twindow{twindow_int:06d}_tresample{dt_resample_int:04d}_dtstep{dtstep:03d}s.netcdf'
     ds_history.to_netcdf(output_name)
     print(output_name + ' simulation finished')
 
