@@ -1,8 +1,15 @@
-"""Maxey-Riley particle kernel for Parcels, driven by SWASH output.
-
+"""Maxey-Riley particle kernel for Parcels v4, driven by SWASH output.
+    The following work is based on the paper
+    "M. H DiBenedetto, L. K Clark, and N. Pujara. Enhanced settling and dispersion of inertial particles
+        in surface waves. Journal of Fluid Mechanics, 936:A38, 2022."
 """
 import numpy as np
-
+from parcels.interpolators import (
+    CGrid_Tracer,
+    XLinear,
+    XLinearInvdistLandTracer,
+    XNearest,
+)
 # ---------------------------------------------------------------- constants
 G = 9.81
 NU = 1e-6
@@ -11,7 +18,7 @@ CM = 0.5
 MU = 0.0               # Coulomb friction coefficient (dimensionless); friction acceleration = MU * G
 EPS = 1e-6             # surface tolerance [m]
 
-# Debug switches: every term is multiplied by its factor (1 = on, 0 = off, other values scale it).
+# Switches: every term is multiplied by its factor (1 = on, 0 = off, other values scale it).
 # Terms of the particle equation:
 #   accel          : whole fluid-acceleration term (pressure + added mass) -- overall factor
 #   pressure       : pressure-gradient part of it, 1/(mr+CM) * Du/Dt
@@ -25,13 +32,8 @@ TERMS = {"accel": 1.0, "pressure": 1.0, "added_mass": 1.0, "drag": 1.0,
 # Parts of the fluid material derivative Du/Dt = du/dt + u du/dx + v du/dy + w du/dz:
 DTERMS = {"local": 1.0, "adv_x": 1.0, "adv_y": 1.0, "adv_z": 1.0}
 
-# -1 if botlev is positive downward (SWASH depth h), +1 if it is already an elevation
-BED_SIGN = -1.0
-# True: stage 1 uses fieldset.UVW[particles]; False: uses the particle's own velocity
-LEGACY_STAGE1 = False
-# True: fluid velocity is extrapolated linearly above the top layer centre (u, v, w grow towards the surface);
-# False: plain fieldset.UVW sampling as before (needs layer fractions from configure)
-SURFACE_SAMPLING = False
+BED_SIGN = -1.0 # -1 if botlev is positive downward, +1 if it is already an elevation
+LEGACY_STAGE = False # True: Initial velocities of the particles are set by fieldset.UVW[particles]; False: the user sets the particle's own velocity via ParticleSet.
 
 # ------------------------------------------------- state filled by configure()
 ETA_X = ETA_Y = ETA_T = ETA_E = None
@@ -39,14 +41,12 @@ LAYER_FRAC_1 = LAYER_FRAC_2 = None      # thickness of the top / second layer as
 BOT_X = BOT_Y = BOT_E = None
 HS = None
 
-
 # ---------------------------------------------------------------- set-up
 def to_centres(n, sign=+1):
     """Shift node positions to cell centres (last step repeated to keep length)."""
     d = np.diff(n)
     d = np.append(d, d[-1])
     return n + sign * 0.5 * d
-
 
 def draft(rho_p, diaP, rho_f=1000.0):
     """Submerged height h: h^3 - 3 R h^2 + 4 R^3 (rho_p/rho_f) = 0."""
@@ -60,23 +60,26 @@ def draft(rho_p, diaP, rho_f=1000.0):
     ok = (np.abs(roots.imag) < 1e-9 * R) & (roots.real >= 0.0) & (roots.real <= 2.0 * R)
     return float(roots.real[ok][0])
 
-
 def configure(ds_new, density_particle, diameter_particle,
-              mu=None, bed_sign=None, legacy_stage1=None):
+              mu=None, bed_sign=None, legacy_stage=None):
     """Load SWASH fields into module state. Call once before building the kernel.
 
     ds_new : xarray.Dataset with lon, lat, time, watlev (nt, ny, nx), botlev (ny, nx)
+    density_particle : particle density
+    diameter_particle : particle diameter
     mu     : Coulomb friction coefficient (dimensionless); keeps module default (0.0) if None
+    bed_sign : 1 or -1 : which depends on your hydraulic model's vertical coordinate system
+    legacy_stage : True or False: which depends on how you want to set the initial velocities of the particles
     """
     global ETA_X, ETA_Y, ETA_T, ETA_E, BOT_X, BOT_Y, BOT_E, HS, LAYER_FRAC_1, LAYER_FRAC_2
-    global BED_SIGN, LEGACY_STAGE1, MU
+    global BED_SIGN, LEGACY_STAGE, MU
 
     if mu is not None:
         MU = float(mu)
     if bed_sign is not None:
         BED_SIGN = float(bed_sign)
-    if legacy_stage1 is not None:
-        LEGACY_STAGE1 = bool(legacy_stage1)
+    if legacy_stage is not None:
+        LEGACY_STAGE = bool(legacy_stage)
 
     lon = ds_new["lon"].values.astype(float)     # node positions
     lat = ds_new["lat"].values.astype(float)
@@ -107,20 +110,10 @@ def configure(ds_new, density_particle, diameter_particle,
     print("layer thickness fractions (bottom -> top):", np.round(frac, 4))
     return HS
 
-
 # ---------------------------------------------------------------- helpers
-def bed_at(x, y):
+def bed_at(x, y, fieldset):
     """Bed elevation (positive up) at x, y."""
-    X, Y, E = BOT_X, BOT_Y, BOT_E
-    x = np.clip(x, X[0], X[-1]); y = np.clip(y, Y[0], Y[-1])
-    j = np.clip(np.searchsorted(X, x) - 1, 0, len(X) - 2)
-    k = np.clip(np.searchsorted(Y, y) - 1, 0, len(Y) - 2)
-    b = (x - X[j]) / (X[j + 1] - X[j])
-    c = (y - Y[k]) / (Y[k + 1] - Y[k])
-    h = ((1 - c) * (1 - b) * E[k, j] + (1 - c) * b * E[k, j + 1]
-         + c * (1 - b) * E[k + 1, j] + c * b * E[k + 1, j + 1])
-    return BED_SIGN * h
-
+    return  BED_SIGN*fieldset.botlev[0, 0, x, y]
 
 def eta_at(fieldset, t, x, y):
     """Free-surface elevation, trilinear in (t, y, x)."""
@@ -143,21 +136,12 @@ def eta_at(fieldset, t, x, y):
 
     return (1 - a) * bilin(i) + a * bilin(i + 1)
 
-
-def sample_uvw(fieldset, t, z, y, x, particles, extrapolate=None):
+def sample_uvw(fieldset, t, z, y, x, particles):
     """Fluid velocity (u, v, w) at height z.
-
-    extrapolate=True (default: SURFACE_SAMPLING): above the top layer centre the profile is continued
-    linearly with the slope between the top two layer centres, so u, v, w keep growing to the surface.
+    Above the top layer centre the profile is continued linearly with the slope between the top two layer centres.
     Layer centres come from the layer thickness fractions found in configure(), so unequal layers work.
-    extrapolate=False: plain fieldset.UVW sampling.
     """
-    if extrapolate is None:
-        extrapolate = SURFACE_SAMPLING
-    if not extrapolate:
-        return fieldset.UVW[t, z, y, x, particles]
-
-    bed = bed_at(x, y)
+    bed = bed_at(x, y, fieldset)
     top = np.fmax(eta_at(fieldset, t, x, y), bed)
     H = top - bed
     zc = np.fmin(np.fmax(z, bed), top)
@@ -173,11 +157,10 @@ def sample_uvw(fieldset, t, z, y, x, particles, extrapolate=None):
     scale = np.where(gap > 1e-6, above / np.maximum(gap, 1e-6), 0.0)   # no slope in (almost) dry cells
     return tuple(f[i] + (f1[i] - f2[i]) * scale for i in range(3))
 
-
 def fluid_state(fieldset, t0, dt, t, z, y, x, particles):
     DX, DY = fieldset.dx, fieldset.dy
 
-    bed = bed_at(x, y)
+    bed = bed_at(x, y, fieldset)
     top = np.fmax(eta_at(fieldset, t, x, y), bed)    # surface, never below the bed, NaN-safe
     z = np.minimum(np.maximum(z, bed), top)          # keep the stage position inside [bed, top]
     DZ = fieldset.dz[t, z, y, x, particles]          # local layer thickness, after the clamp
@@ -207,14 +190,13 @@ def fluid_state(fieldset, t0, dt, t, z, y, x, particles):
     )
     return f, D
 
-
-def rhs_DiBene(fieldset, t0, dt, t, z, y, x, vp, particles):
+def rhs_MRG_SWASH(fieldset, t0, dt, t, z, y, x, vp, particles):
     (uf, vf, wf), (Du, Dv, Dw) = fluid_state(fieldset, t0, dt, t, z, y, x, particles)
     up, vp_, wp = vp
     du, dv, dw = uf - up, vf - vp_, wf - wp
 
     Rep = np.sqrt(du**2 + dv**2 + dw**2) * particles.diaP / NU
-    bed = bed_at(x, y)
+    bed = bed_at(x, y, fieldset)
     eta = np.fmax(eta_at(fieldset, t, x, y), bed)
     mass_ratio = np.where(z < eta - EPS, particles.rho / RHO_F, 1.0)   # tolerance avoids flicker at the surface
     denom = mass_ratio + CM
@@ -241,16 +223,15 @@ def rhs_DiBene(fieldset, t0, dt, t, z, y, x, vp, particles):
         a * am * Dw + d * k * dw - b * buoy,
     )
 
-
 # ---------------------------------------------------------------- kernel
-def DiBeneAdvectionRK4_3D(particles, fieldset):
+def MRG_SWASH_AdvectionRK4_3D(particles, fieldset):
     dt = particles.dt
     t0, x0, y0, z0 = particles.t, particles.x, particles.y, particles.z
     v0 = (particles.up, particles.vp, particles.wp)
 
     kx, kv = [], []
     x, y, z, t = x0, y0, z0, t0
-    v = tuple(fieldset.UVW[particles]) if LEGACY_STAGE1 else v0
+    v = tuple(fieldset.UVW[particles]) if LEGACY_STAGE else v0
     for c in (0.0, 0.5, 0.5, 1.0):
         if kx:
             x = x0 + c * dt * kx[-1][0]
@@ -259,15 +240,15 @@ def DiBeneAdvectionRK4_3D(particles, fieldset):
             v = tuple(v0[i] + c * dt * kv[-1][i] for i in range(3))
             t = t0 + c * dt
         kx.append(v)
-        kv.append(rhs_DiBene(fieldset, t0, dt, t, z, y, x, v, particles))
+        kv.append(rhs_MRG_SWASH(fieldset, t0, dt, t, z, y, x, v, particles))
 
     w = (1, 2, 2, 1)
     dvel = [sum(wi * k[i] for wi, k in zip(w, kv, strict=True)) * dt / 6.0 for i in range(3)]
     dpos = [sum(wi * k[i] for wi, k in zip(w, kx, strict=True)) * dt / 6.0 for i in range(3)]
 
-    # surface and bed handling (no teleport)
+    # surface and bed handling
     xn, yn, zn = x0 + dpos[0], y0 + dpos[1], z0 + dpos[2]
-    bed1 = bed_at(xn, yn)
+    bed1 = bed_at(xn, yn, fieldset)
     eta1 = np.fmax(eta_at(fieldset, t0 + dt, xn, yn), bed1)
 
     # particles flagged surf > 0.5 are held on the free surface; surf = 0 keeps the old behaviour
